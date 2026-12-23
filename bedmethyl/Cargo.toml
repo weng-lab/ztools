@@ -1,0 +1,21 @@
+[package]
+name = "bedmethyl"
+version = "0.1.0"
+edition = "2024"
+description = "Streaming replacements for the wgbs-smk extract_signal.py and get_methylc.py scripts"
+
+[dependencies]
+anyhow = "1.0.105"
+bigtools = "0.5.8"
+chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
+clap = { version = "4.6.10", features = ["derive"] }
+crossbeam-channel = "0.5.17"
+flate2 = "1.1.11"
+itoa = "1.0.19"
+memchr = "2.8.4"
+noodles-bgzf = { version = "0.55.0", features = ["libdeflate"] }
+ryu = "1.0.23"
+tokio = { version = "1.55.0", features = ["rt-multi-thread"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"
