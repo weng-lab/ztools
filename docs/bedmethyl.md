@@ -33,6 +33,29 @@ problem:
 - The steps were also slow: 2.5–3 h each, and a 12 h timeout for one sample of
   extract_signal.
 
+What a cascadelake blade (1 TB, 104 CPUs) looked like, and what it looks like once these jobs
+ask for 8 GB:
+
+```mermaid
+flowchart LR
+    subgraph before["Before: one blade, memory-full"]
+        direction TB
+        b1["extract_signal<br/>6 CPUs · 488 GB"]
+        b2["get_methylc<br/>6 CPUs · 488 GB"]
+        bfree["92 CPUs idle<br/>0 GB free: no other job fits"]
+        b1 --- b2 --- bfree
+    end
+    subgraph after["After: same blade, CPU-bound"]
+        direction TB
+        a1["17 jobs<br/>each 6 CPUs · 8 GB<br/>= 102 CPUs · 136 GB"]
+        afree["2 CPUs idle<br/>~840 GB free for other work"]
+        a1 --- afree
+    end
+    before ==>|"mem_mb 500000 → 8000"| after
+    style bfree fill:#f8d7da,stroke:#c0392b
+    style afree fill:#d4edda,stroke:#27ae60
+```
+
 ## Why it doesn't need the memory
 
 gemBS writes bedMethyl files that are:
@@ -48,6 +71,66 @@ So both steps are single streaming passes:
   needed.
 - **get_methylc:** three sorted streams merged into one sorted stream (a k-way merge), then
   compressed as it's written. That's the same order a global sort would produce.
+
+### extract_signal: before and after
+
+```mermaid
+flowchart TB
+    subgraph py["extract_signal.py: 6 rounds, one per output"]
+        direction LR
+        pin["one of cpg / chg / chh<br/>.bed.gz"] --> pread["pl.read_csv<br/>whole file, 14 columns<br/>up to ~345 GB in RAM"]
+        pread --> pfilt["filter one strand"]
+        pfilt --> pbg["write bedGraph<br/>(text)"]
+        pbg --> psort["sort -k1,1 -k2,2n"]
+        psort --> pucsc["bedGraphToBigWig<br/>(re-parses the text)"]
+        pucsc --> pout["one .bw"]
+    end
+    subgraph rs["bedmethyl extract-signal: each file read once, 3 files at a time"]
+        direction LR
+        rin["cpg / chg / chh<br/>.bed.gz (BGZF)"] --> rdec["BGZF blocks<br/>decompressed in parallel"]
+        rdec --> rparse["parse lines in place<br/>6 fields, no allocation"]
+        rparse -->|"strand +"| rwp["streaming bigWig writer<br/>(bigtools)"]
+        rparse -->|"strand −"| rwm["streaming bigWig writer<br/>(bigtools)"]
+        rwp --> rop["_pos.bw"]
+        rwm --> ron["_neg.bw"]
+    end
+    py ~~~ rs
+    style pread fill:#f8d7da,stroke:#c0392b
+    style rparse fill:#d4edda,stroke:#27ae60
+```
+
+### get_methylc: before and after
+
+```mermaid
+flowchart TB
+    subgraph py["get_methylc.py"]
+        direction LR
+        q1["chh.bed.gz"] --> qload
+        q2["chg.bed.gz"] --> qload
+        q3["cpg.bed.gz"] --> qload
+        qload["load all three<br/>pl.concat"] --> qsort["sort 1.1e9 rows in RAM<br/>~284 GB"]
+        qsort --> qcsv["write 25 GB<br/>uncompressed bed<br/>on CephFS"]
+        qcsv --> qbgz["bgzip<br/>(reads it all again)"]
+        qbgz --> qtbx["tabix"]
+    end
+    subgraph rs["bedmethyl get-methylc"]
+        direction LR
+        r1["chh.bed.gz"] --> t1["reader thread"]
+        r2["chg.bed.gz"] --> t2["reader thread"]
+        r3["cpg.bed.gz"] --> t3["reader thread"]
+        t1 --> merge["3-way merge<br/>smallest (chr, start) first<br/>inputs already sorted"]
+        t2 --> merge
+        t3 --> merge
+        merge --> wbgz["BGZF writer<br/>compresses on N threads"]
+        wbgz --> out["_methylc.bed.gz"] --> rtbx["tabix"]
+    end
+    py ~~~ rs
+    style qsort fill:#f8d7da,stroke:#c0392b
+    style merge fill:#d4edda,stroke:#27ae60
+```
+
+The merge only ever holds the next record of each input, so its memory stays the same
+however big the sample is.
 
 ## The solution
 
@@ -105,7 +188,8 @@ those outputs.
 
 The job cgroups still reached their 16 GB limit: that's page cache from writing the outputs,
 which the kernel reclaims (no OOM). A request of **4–6 CPUs and 8 GB** is comfortable for
-either step; a 1 TB blade fits a hundred of them instead of two.
+either step. A 104-CPU blade then fits 17 six-CPU jobs instead of two: CPU becomes the limit,
+not memory.
 
 The `.bed.gz` from bedmethyl is 6.3 GB against 7.4 GB from `bgzip` (libdeflate compresses
 better). It's still standard BGZF, readable by `zcat`, `tabix` and htslib.

@@ -10,7 +10,8 @@ Streaming Rust replacements for two scripts of the WGBS Snakemake pipeline
 
 Same flags as the Python scripts, so a rule changes only its command. On two full samples the
 output was identical, it ran 25–31× faster, and it used ~150 MB instead of ~400 GB. The
-write-up is in [../docs/bedmethyl.md](../docs/bedmethyl.md).
+write-up, with diagrams of the old and new data flow and of how the jobs pack onto a blade,
+is in [../docs/bedmethyl.md](../docs/bedmethyl.md).
 
 | | before (Python) | after (bedmethyl) |
 |---|---|---|
