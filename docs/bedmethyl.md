@@ -112,6 +112,11 @@ better). It's still standard BGZF, readable by `zcat`, `tabix` and htslib.
 
 ## Using it in the pipeline
 
+The full walkthrough (clone, build, install, rule diffs, profile, avoiding reruns of finished
+samples, testing one sample against old outputs) is in
+[bedmethyl/README.md → How to convert the pipeline](../bedmethyl/README.md#how-to-convert-the-pipeline).
+In short:
+
 1. `./build.sh` → `dist/bedmethyl`. Put it somewhere the jobs can read, on a path bound into
    the pipeline's Apptainer container (the binary is static, so it runs inside any
    container).
