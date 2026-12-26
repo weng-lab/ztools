@@ -20,9 +20,9 @@ fi
 
 cargo build --workspace --release --target "$TARGET" --bins --examples
 mkdir -p dist
-for f in bedmethyl; do
+for f in bedmethyl bamcov; do
     install -m 755 "target/$TARGET/release/$f" dist/
 done
 install -m 755 "target/$TARGET/release/examples/bwcmp" dist/
-( cd dist && sha256sum bedmethyl bwcmp > SHA256SUMS )
+( cd dist && sha256sum bedmethyl bamcov bwcmp > SHA256SUMS )
 ls -l dist

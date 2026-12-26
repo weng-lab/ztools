@@ -6,6 +6,7 @@ built as static binaries that run on any blade and inside Apptainer containers.
 | Tool | Replaces | Write-up |
 |---|---|---|
 | [`bedmethyl`](bedmethyl/) | `extract_signal.py`, `get_methylc.py` (WGBS pipeline) | [docs/bedmethyl.md](docs/bedmethyl.md) |
+| [`bamcov`](bamcov/) | `bedtools genomecov -bg -strand` + `bedGraphToBigWig` (WGBS `get_coverage`) | [docs/bamcov.md](docs/bamcov.md) |
 | `bwcmp` (example in `bedmethyl/`) | — | compares two bigWigs record by record |
 
 ## Build
