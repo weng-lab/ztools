@@ -234,6 +234,9 @@ against 2.2 TB for the bigWigs. To stop writing them, take them out of the rule:
 byte-identical either way (the bedGraph text is a side output of the same sweep; a test checks it).
 
 Then each job writes 6 GB to `/data` instead of 48 GB, and needs `--tmp=10G` instead of 60.
+Measured 2026-12-29 on EB100997 with `--no-bedgraphs` (8 threads, z1058): **7 min 23 s**, 262 MB
+peak, bigWigs 785,433,041 and 784,591,186 records compared against the 12-02 pipeline output,
+**0 differ**.
 Whether to delete the existing bedGraphs is your call; nothing in the pipeline reads them.
 
 ## Reference
