@@ -96,6 +96,8 @@ fn run(refs: &[(&str, u32)], sizes: &str, recs: &[Rec], bedgraphs: bool) -> Run 
         .env("TMPDIR", d.join("tmp"));
     if bedgraphs {
         c.arg("--bedgraphs").arg(d.join("out/neg.bg")).arg(d.join("out/pos.bg"));
+    } else {
+        c.arg("--no-bedgraphs");
     }
     let o = c.output().unwrap();
     Run { status: o.status, stdout: String::from_utf8_lossy(&o.stdout).into_owned(), dir }
@@ -162,11 +164,33 @@ fn bedgraphs_and_bigwigs_match_bedtools_semantics() {
 }
 
 #[test]
-fn bigwigs_only() {
-    let r = run(REFS, SIZES, &recs(), false);
-    assert!(r.status.success(), "{}", r.stdout);
-    assert!(r.p("out/pos.bw").exists() && r.p("out/neg.bw").exists());
-    assert!(!r.p("out/pos.bg").exists());
+fn no_bedgraphs_gives_byte_identical_bigwigs() {
+    let with = run(REFS, SIZES, &recs(), true);
+    let without = run(REFS, SIZES, &recs(), false);
+    assert!(with.status.success(), "{}", with.stdout);
+    assert!(without.status.success(), "{}", without.stdout);
+    for bw in ["out/neg.bw", "out/pos.bw"] {
+        assert_eq!(std::fs::read(with.p(bw)).unwrap(), std::fs::read(without.p(bw)).unwrap(), "{bw}");
+    }
+    let names: Vec<String> = std::fs::read_dir(without.p("out")).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+    assert_eq!(names.len(), 2, "{names:?}");
+    assert_eq!(std::fs::read_dir(without.p("tmp")).unwrap().count(), 0);
+}
+
+fn bare(args: &[&str]) -> std::process::Output {
+    Command::new(BIN).arg("get-coverage").args(["--bam", "x.bam", "--chromsizes", "x.sizes", "--bigwigs", "n.bw", "p.bw"]).args(args).output().unwrap()
+}
+
+#[test]
+fn bedgraph_choice_is_required() {
+    // Neither: refused, so dropping the bedGraphs is never an accident.
+    let o = bare(&[]);
+    assert!(!o.status.success());
+    assert!(String::from_utf8_lossy(&o.stderr).contains("--no-bedgraphs"));
+    // Both: refused.
+    let o = bare(&["--no-bedgraphs", "--bedgraphs", "n.bg", "p.bg"]);
+    assert!(!o.status.success());
+    assert!(String::from_utf8_lossy(&o.stderr).contains("cannot be used with"));
 }
 
 #[test]

@@ -167,6 +167,12 @@ newer inputs trigger a rerun):
 snakemake --profile profile/slurm --rerun-triggers mtime
 ```
 
+This matters more because **632 of the bigWigs under `results/get_coverage/` are symlinks** (made
+by root on 2026-08-18) to the published files in
+`/data/projects/mohd/data/Molecular/1_WGBS/MOHD_<sample>/…_GRCh38_v0.bigWig`. A rerun would
+replace each link with a new file: the published copy stays as it is, but the pipeline's output
+would stop pointing at it.
+
 ### 7. Test one sample against an old output
 
 Run one finished sample into a scratch directory and compare. Use shared storage for the test
@@ -209,8 +215,9 @@ To roll back, revert steps 3–5. Nothing else changed.
 ### Optional: stop keeping the bedGraphs
 
 The two bedGraphs are only an intermediate step: no other rule reads them, and the bigWigs
-hold the same data. Each sample keeps 42 GB of them on `/data`; across the 276 samples with
-data that is about 11 TB. To stop writing them, take them out of the rule:
+hold the same data. They are ordinary outputs (not `temp()`) on `/data`, which is CephFS: on
+2026-12-29, 1,200 of them for 600 samples, 23.6 TB in all, about 40 GB per finished sample,
+against 2.2 TB for the bigWigs. To stop writing them, take them out of the rule:
 
 ```diff
      output:
@@ -219,8 +226,12 @@ data that is about 11 TB. To stop writing them, take them out of the rule:
          coverage_bigwigs=[
  ...
 -            --bedgraphs {output.coverage_bedgraphs} --bigwigs {output.coverage_bigwigs} \
-+            --bigwigs {output.coverage_bigwigs} \
++            --no-bedgraphs --bigwigs {output.coverage_bigwigs} \
 ```
+
+`--no-bedgraphs` says so explicitly: bamcov refuses to run with neither `--bedgraphs` nor
+`--no-bedgraphs`, so the bedGraphs are never dropped by accident. The bigWigs come out
+byte-identical either way (the bedGraph text is a side output of the same sweep; a test checks it).
 
 Then each job writes 6 GB to `/data` instead of 48 GB, and needs `--tmp=10G` instead of 60.
 Whether to delete the existing bedGraphs is your call; nothing in the pipeline reads them.
@@ -228,7 +239,8 @@ Whether to delete the existing bedGraphs is your call; nothing in the pipeline r
 ## Reference
 
 ```
-bamcov get-coverage --bam BAM --chromsizes FILE --bigwigs NEG POS [--bedgraphs NEG POS]
+bamcov get-coverage --bam BAM --chromsizes FILE --bigwigs NEG POS
+                    (--bedgraphs NEG POS | --no-bedgraphs)
                     [--threads N] [--log-file FILE] [--exact]
 ```
 
@@ -237,7 +249,8 @@ bamcov get-coverage --bam BAM --chromsizes FILE --bigwigs NEG POS [--bedgraphs N
 | `--bam` | Coordinate-sorted BAM. An unsorted one stops with an error, before any output is written. |
 | `--chromsizes` | `name<TAB>size`, as for `bedGraphToBigWig`. A chromosome with reads that is missing from it, or shorter than the BAM header says, is an error (as in `bedGraphToBigWig`). |
 | `--bigwigs NEG POS` | The two bigWigs, minus strand first. |
-| `--bedgraphs NEG POS` | Optional: the two bedGraphs. |
+| `--bedgraphs NEG POS` | The two bedGraphs, minus strand first. |
+| `--no-bedgraphs` | Write only the bigWigs. One of `--bedgraphs` and `--no-bedgraphs` is required. |
 | `--threads` | Default: `$SLURM_CPUS_PER_TASK`, else every CPU. |
 | `--log-file` | Also append the log lines to this file (they always go to stdout). |
 | `--exact` | Write depths of 1,000,000 and more as exact integers (see below). |

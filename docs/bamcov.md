@@ -127,8 +127,8 @@ samples: [../bamcov/README.md](../bamcov/README.md), "How to convert the pipelin
 ## Worth fixing at the same time
 
 - **The bedGraphs.** No rule reads them, and the bigWigs hold the same data. They take
-  42 GB per sample, about 11 TB for the 276 samples with data. The README shows how to stop
-  writing them.
+  about 40 GB per sample on CephFS, 23.6 TB in all on 2026-12-29 (the bigWigs: 2.2 TB). The README shows how to stop
+  writing them (`--no-bedgraphs`).
 - **The same pattern in other rules.** Most rules in the profile ask for `constraint:
   cascadelake` and 125–500 GB. The two `bedmethyl` steps showed the same thing: the real need
   was a few hundred MB. Without the constraint, jobs can also start on the older blades, which

@@ -4,6 +4,8 @@
 //!       --bedgraphs {output.coverage_bedgraphs} --bigwigs {output.coverage_bigwigs} \
 //!       --threads {threads}
 //!
+//! or, without the bedGraphs, `--no-bedgraphs` in place of `--bedgraphs NEG POS`.
+//!
 //! gives the same depth as `bedtools genomecov -ibam BAM -bg -strand -/+` and the same bigWig
 //! values as `bedGraphToBigWig` on those bedGraphs.
 
@@ -16,7 +18,7 @@ mod sweep;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand};
+use clap::{ArgGroup, Parser, Subcommand};
 
 #[derive(Parser)]
 #[command(version, about)]
@@ -28,6 +30,7 @@ struct Cli {
 #[derive(Subcommand)]
 enum Cmd {
     /// BAM -> per-strand depth bigWigs (and bedGraphs): bedtools genomecov -bg -strand + bedGraphToBigWig
+    #[command(group(ArgGroup::new("bedgraph_choice").required(true).args(["bedgraphs", "no_bedgraphs"])))]
     GetCoverage {
         /// Coordinate-sorted BAM
         #[arg(long)]
@@ -38,9 +41,12 @@ enum Cmd {
         /// bigWig outputs: NEG POS (minus strand first, as the rule lists them)
         #[arg(long, num_args = 2, required = true, value_names = ["NEG", "POS"])]
         bigwigs: Vec<PathBuf>,
-        /// bedGraph outputs: NEG POS. Optional: leave out when the rule no longer lists them
+        /// bedGraph outputs: NEG POS. One of --bedgraphs or --no-bedgraphs is required
         #[arg(long, num_args = 2, value_names = ["NEG", "POS"])]
         bedgraphs: Vec<PathBuf>,
+        /// Write only the bigWigs (no rule reads the bedGraphs; the bigWigs hold the same values)
+        #[arg(long = "no-bedgraphs")]
+        no_bedgraphs: bool,
         /// Threads [default: $SLURM_CPUS_PER_TASK, else all CPUs]
         #[arg(long)]
         threads: Option<usize>,
@@ -64,7 +70,7 @@ fn default_threads() -> usize {
 fn main() -> ExitCode {
     let cli = Cli::parse();
     match cli.cmd {
-        Cmd::GetCoverage { bam, chromsizes, bigwigs, bedgraphs, threads, log_file, exact } => {
+        Cmd::GetCoverage { bam, chromsizes, bigwigs, bedgraphs, no_bedgraphs: _, threads, log_file, exact } => {
             if let Some(p) = &log_file {
                 if let Err(e) = log::to_file(p) {
                     eprintln!("cannot open log file {}: {e}", p.display());
