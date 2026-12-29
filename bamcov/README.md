@@ -11,13 +11,19 @@ Same outputs: the bedGraphs are **byte-identical** to the ones bedtools writes, 
 hold **the same values** as the ones `bedGraphToBigWig` writes (checked on a full sample, below).
 So the rule changes only its command, and the files of the 592 samples already done stay valid.
 
-| EB100997 (61 GB BAM, 1.05 billion records) | before | after |
-|---|---|---|
-| Wall time | ≤ 76 min (2026-12-02, from file times); over 5 h on 2026-12-26 with the cluster busy | **11 min 17 s** |
-| Requested | 13 CPUs, 125 GB, cascadelake only | 8 CPUs, 8 GB, any blade |
-| Used | 2 CPUs (mostly waiting on CephFS), ~4 GB | 5.5 CPUs on average, **274 MB** peak |
-| Read from / written to CephFS | 164 GB / 50 GB | 61 GB / 48 GB |
-| Temporary files | none: both 21 GB bedGraphs written straight to `/data` | built in the job's local `/tmp`, copied to `/data` once finished |
+| EB100997 (61 GB BAM, 1.05 billion records) | before | after: drop-in (steps below) | after: [later improvements](#later-improvements) |
+|---|---|---|---|
+| Rule changes | | the command only | + smaller profile, `--no-bedgraphs` |
+| Wall time | ≤ 76 min (2026-12-02, from file times); over 5 h on 2026-12-26 with the cluster busy | **13 min 7 s** | **7 min 23 s** |
+| Requested | 13 CPUs, 125 GB, cascadelake only | unchanged | 8 CPUs, 8 GB, any blade |
+| Peak memory | ~4 GB | 286 MB | 262 MB |
+| Read from / written to CephFS | 164 GB / 50 GB | 61 GB / 48 GB | 61 GB / 6 GB |
+| Outputs vs. the 12-02 files | | bedGraphs byte-identical, bigWigs 0 records differ | bigWigs 0 records differ |
+
+The drop-in column was measured 2026-12-29 as the pipeline would run it: the old profile's
+resources (13 CPUs, 125 GB, no `--tmp`), inside the rule's Apptainer image with `-B /data`, on
+z1055 (job 4221827). The bigWig files differ byte-wise from `bedGraphToBigWig`'s (block layout;
+3.1 GB instead of 4.0 GB), not in any value.
 
 Why it's faster, with the data flow before and after: [../docs/bamcov.md](../docs/bamcov.md).
 
@@ -125,31 +131,15 @@ bamcov: "/data/zusers/phanh/bin/bamcov"
 `{output.coverage_bedgraphs}` and `{output.coverage_bigwigs}` expand to the two files each, minus
 strand first, which is the order bamcov expects (`--bigwigs NEG POS`).
 
-### 5. Right-size the rule in the Slurm profile
+### 5. Leave the Slurm profile as it is
 
-```yaml
-# profile/slurm/config.yaml (after)
-  get_coverage:
-    runtime: 60
-    threads: 8
-    cpus_per_task: 8
-    slurm_partition: 4hours,12hours,5days,long
-    slurm_extra: "--exclude=z[1079] --tmp=60G"
-    mem_mb: 8000
-```
+Nothing else in the pipeline changes: the inputs, the outputs (bedGraphs included), the
+container, the log and the `get_coverage` entry in `profile/slurm/config.yaml` all stay. bamcov
+takes `--threads {threads}` (13) and uses a fraction of the 125 GB. It builds the outputs in the
+job's private `/tmp`, which Slurm puts on the blade's local `/tmpslurm` (3.4–5.8 TB on the
+cascadelake blades); about 50 GB per sample, freed when the job ends.
 
-- **8 CPUs:** decompressing the BAM is the work; 8 threads read a 61 GB BAM in about 11 minutes.
-  More threads mostly wait on CephFS.
-- **8 GB:** the process peaks under 300 MB. The rest is room for the page cache while the files
-  are written.
-- **`--tmp=60G`:** the outputs are built in the job's private `/tmp`, which is the blade's local
-  NVMe (`/tmpslurm`), about 50 GB per sample with the bedGraphs. This asks Slurm for a blade
-  with that much free local space. `/tmp` is emptied when the job ends; bamcov only moves
-  finished files to `/data`.
-- **No `constraint: cascadelake`:** nothing here needs the newer CPUs, and the older (broadwell)
-  blades are usually idle. Without the constraint the jobs start sooner.
-- **No `--cpu-freq`:** the job is not CPU-bound.
-- **`runtime: 60`:** 11 minutes measured; the rest is headroom for a busy CephFS.
+The profile can be made much smaller later: see "Later improvements" below.
 
 ### 6. Don't rerun finished samples
 
@@ -210,9 +200,39 @@ the same.
 snakemake --profile profile/slurm --rerun-triggers mtime
 ```
 
-To roll back, revert steps 3–5. Nothing else changed.
+To roll back, revert steps 3 and 4. Nothing else changed.
 
-### Optional: stop keeping the bedGraphs
+## Later improvements
+
+Not needed for the switch; each can be done on its own once bamcov is in use.
+
+### Right-size the Slurm profile
+
+```yaml
+# profile/slurm/config.yaml (after)
+  get_coverage:
+    runtime: 60
+    threads: 8
+    cpus_per_task: 8
+    slurm_partition: 4hours,12hours,5days,long
+    slurm_extra: "--exclude=z[1079] --tmp=60G"   # --tmp=10G without the bedGraphs
+    mem_mb: 8000
+```
+
+- **8 CPUs:** decompressing the BAM is the work; 8 threads read a 61 GB BAM in about 11 minutes.
+  More threads mostly wait on CephFS.
+- **8 GB:** the process peaks under 300 MB. The rest is room for the page cache while the files
+  are written.
+- **`--tmp=60G`:** the outputs are built in the job's private `/tmp`, which is the blade's local
+  NVMe (`/tmpslurm`), about 50 GB per sample with the bedGraphs. This asks Slurm for a blade
+  with that much free local space. `/tmp` is emptied when the job ends; bamcov only moves
+  finished files to `/data`.
+- **No `constraint: cascadelake`:** nothing here needs the newer CPUs, and the older (broadwell)
+  blades are usually idle. Without the constraint the jobs start sooner.
+- **No `--cpu-freq`:** the job is not CPU-bound.
+- **`runtime: 60`:** 11 minutes measured; the rest is headroom for a busy CephFS.
+
+### Stop keeping the bedGraphs
 
 The two bedGraphs are only an intermediate step: no other rule reads them, and the bigWigs
 hold the same data. They are ordinary outputs (not `temp()`) on `/data`, which is CephFS: on
@@ -233,7 +253,7 @@ against 2.2 TB for the bigWigs. To stop writing them, take them out of the rule:
 `--no-bedgraphs`, so the bedGraphs are never dropped by accident. The bigWigs come out
 byte-identical either way (the bedGraph text is a side output of the same sweep; a test checks it).
 
-Then each job writes 6 GB to `/data` instead of 48 GB, and needs `--tmp=10G` instead of 60.
+Then each job writes 6 GB to `/data` instead of 48 GB, and needs about 10 GB of local `/tmp` instead of 50.
 Measured 2026-12-29 on EB100997 with `--no-bedgraphs` (8 threads, z1058): **7 min 23 s**, 262 MB
 peak, bigWigs 785,433,041 and 784,591,186 records compared against the 12-02 pipeline output,
 **0 differ**.
