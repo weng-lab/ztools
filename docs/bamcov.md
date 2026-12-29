@@ -122,7 +122,7 @@ that rounded number. bamcov does the same, so new samples match the 592 done the
 
 ## Using it in the pipeline
 
-The one-line command change (a drop-in: outputs and Slurm profile unchanged), how to avoid rerunning the 592 finished
+The command change (outputs unchanged), the new `get_coverage` profile entry, how to avoid rerunning the 592 finished
 samples: [../bamcov/README.md](../bamcov/README.md), "How to convert the pipeline".
 
 ## Worth fixing at the same time
