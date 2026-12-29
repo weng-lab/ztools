@@ -104,6 +104,7 @@ The test on EB100997 compared the new outputs with the ones the pipeline made on
 | `EB100997_coverage_neg.bw` | 785,433,041 records compared, 0 differ |
 | `EB100997_coverage_pos.bw` | 784,591,186 records compared, 0 differ |
 | both bigWigs again, with `--no-bedgraphs` (2026-12-29, z1058, 7 min 23 s) | 0 differ |
+| all four again, inside the rule's Apptainer image with `-B /data` (2026-12-29, z1055, job 4221827) | bedGraphs byte-identical, bigWigs 0 differ |
 
 To get there, bamcov copies one bedtools habit: bedtools prints depths of a million and more
 with six significant digits (`1.51595e+07` for 15,159,509), and `bedGraphToBigWig` then stores
