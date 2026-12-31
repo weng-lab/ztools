@@ -23,3 +23,7 @@ it's missing. Binaries and `SHA256SUMS` land in `dist/` (not committed).
 
 A Cargo workspace: one directory per tool, each with its own README. Write-ups that explain
 why a tool exists go in `docs/`.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

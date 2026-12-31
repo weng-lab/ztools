@@ -2,6 +2,7 @@
 name = "bedmethyl"
 version = "0.1.0"
 edition = "2024"
+license = "MIT"
 description = "Streaming replacements for the wgbs-smk extract_signal.py and get_methylc.py scripts"
 
 [dependencies]

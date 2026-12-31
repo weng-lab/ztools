@@ -2,6 +2,7 @@
 name = "bamcov"
 version = "0.1.0"
 edition = "2024"
+license = "MIT"
 description = "One-pass stranded BAM coverage: replaces bedtools genomecov -bg -strand + bedGraphToBigWig in wgbs-smk get_coverage"
 
 [dependencies]
