@@ -2,7 +2,7 @@
 
 ## The problem
 
-The WGBS Snakemake pipeline (`/data/zusers/phanh/mohd/pipelines/wgbs-smk`) runs two Python
+The WGBS Snakemake pipeline (`/path/to/wgbs-smk`) runs two Python
 steps per sample after gemBS has produced the per-context bedMethyl files
 (`<barcode>_{cpg,chg,chh}.bed.gz`, ~1.1 billion lines per sample, ~850 million of them CHH):
 
@@ -151,8 +151,7 @@ How it's built:
   0–100 lookup table for both the value and its printed form.
 - extract-signal runs the three files concurrently, each feeding two streaming bigWig
   writers ([bigtools](https://docs.rs/bigtools)) through bounded channels. Their temp data
-  goes to `$TMPDIR`, which in a job is the private `/tmp` on the blade's local NVMe
-  (`/tmpslurm`).
+  goes to `$TMPDIR`, which in a job is the private `/tmp` on the blade's local NVMe.
 - get-methylc runs one reader thread per input, merges in the main thread, and writes
   through a multithreaded BGZF writer straight to `<barcode>_methylc.bed.gz`, then runs
   `tabix -p bed` as before. Nothing uncompressed ever touches CephFS.

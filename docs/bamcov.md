@@ -1,6 +1,6 @@
 # bamcov: WGBS coverage in 11 minutes instead of hours
 
-For phanh and Jill. How to switch the pipeline over is in
+For the pipeline maintainers. How to switch the pipeline over is in
 [../bamcov/README.md](../bamcov/README.md). This page explains what was slow and why the
 replacement isn't.
 
@@ -71,7 +71,7 @@ at most 76 minutes on 2026-12-02 (from the file times: BAM written 16:56, covera
   └───────┬──────────────────────────────────────────────────────┘
           │ written to the job's own /tmp = the blade's local NVMe
           ▼
-     /tmpslurm/…  _neg.bg _pos.bg _neg.bw _pos.bw   (built here)
+     $TMPDIR/…    _neg.bg _pos.bg _neg.bw _pos.bw   (built here)
           │ copied once, when complete, then renamed into place
           ▼
   ┌──────────────────────────────────────────────────────────────┐
@@ -90,7 +90,7 @@ at most 76 minutes on 2026-12-02 (from the file times: BAM written 16:56, covera
   written out at once. The only thing kept is the list of reads still overlapping the current
   position (about the read depth), instead of a counter for every base of the chromosome.
 - **Local disk for the work.** The files are built in the job's `/tmp`, which on the blades
-  is local NVMe set aside for jobs (`/tmpslurm`), then copied to `/data` in one sequential
+  is local NVMe set aside for jobs, then copied to `/data` in one sequential
   write each. A job that fails or is cancelled leaves nothing half-written behind.
 
 ### Exactly the same output

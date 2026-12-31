@@ -1,7 +1,7 @@
 # bedmethyl
 
 Streaming Rust replacements for two scripts of the WGBS Snakemake pipeline
-(`/data/zusers/phanh/mohd/pipelines/wgbs-smk/workflow/rules/scripts/`):
+(`/path/to/wgbs-smk/workflow/rules/scripts/`):
 
 | Python script | Rust | What it does |
 |---|---|---|
@@ -111,7 +111,7 @@ Differences from the scripts:
 ## How to convert the pipeline
 
 Every step below is done once, by the pipeline's owner, as themselves, on a login/submit
-node (z010–z014 or any blade).
+node (or any blade).
 
 ### 1. Get the code and build it
 
@@ -122,8 +122,7 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
 source ~/.cargo/env
 ```
 
-Then clone and build. `ztools` is a private repo in the weng-lab org, so use `gh` or a
-GitHub account with access:
+Then clone and build. `ztools` is a public repo in the weng-lab org:
 
 ```bash
 cd ~
@@ -137,12 +136,12 @@ ls -l dist/                            # bedmethyl, bwcmp, SHA256SUMS
 
 The binary is statically linked, so it runs on any blade and inside the rules' Apptainer
 container. Pick a path the container can see: `/data` is visible inside it, since the
-pipeline itself runs from `/data/zusers/...`:
+pipeline itself runs from `/data`:
 
 ```bash
-mkdir -p /data/zusers/$USER/bin
-install -m 755 dist/bedmethyl dist/bwcmp /data/zusers/$USER/bin/
-/data/zusers/$USER/bin/bedmethyl --version
+mkdir -p /path/to/bin
+install -m 755 dist/bedmethyl dist/bwcmp /path/to/bin/
+/path/to/bin/bedmethyl --version
 ```
 
 ### 3. Point the pipeline at it
@@ -150,7 +149,7 @@ install -m 755 dist/bedmethyl dist/bwcmp /data/zusers/$USER/bin/
 In `config/config.yml`:
 
 ```yaml
-bedmethyl: "/data/zusers/phanh/bin/bedmethyl"
+bedmethyl: "/path/to/bin/bedmethyl"
 ```
 
 ### 4. Change the two rules (command only)
@@ -236,14 +235,14 @@ job ends.
 
 ```bash
 S=EB101187
-T=/zata/scratch/$USER/bm-test
+T=/path/to/scratch/bm-test
 mkdir -p $T
 srun -p 4hours -c 6 --mem 8G -t 1:00:00 \
-  /data/zusers/$USER/bin/bedmethyl extract-signal \
+  /path/to/bin/bedmethyl extract-signal \
     --bed-gz results/extract/$S/${S}_chg.bed.gz results/extract/$S/${S}_chh.bed.gz results/extract/$S/${S}_cpg.bed.gz \
     --chromsizes results/indexes/chromsizes.tsv --output-dir $T --barcode $S --log-file $T/log
 
-for f in $T/*.bw; do /data/zusers/$USER/bin/bwcmp $f results/extract_signal/$S/$(basename $f); done
+for f in $T/*.bw; do /path/to/bin/bwcmp $f results/extract_signal/$S/$(basename $f); done
 #   ... records compared, 0 differ   (for each of the six)
 ```
 
@@ -253,7 +252,7 @@ the scratch directory and compare the decompressed text:
 ```bash
 S=EB101074
 srun -p 4hours -c 6 --mem 8G -t 1:00:00 \
-  /data/zusers/$USER/bin/bedmethyl get-methylc --barcode $S \
+  /path/to/bin/bedmethyl get-methylc --barcode $S \
     --chh results/extract/$S/${S}_chh.bed.gz --chg results/extract/$S/${S}_chg.bed.gz \
     --cpg results/extract/$S/${S}_cpg.bed.gz --threads 6 --outdir $T --no-tabix
 
@@ -274,7 +273,7 @@ Rolling back means reverting steps 3–5. The Python scripts are untouched.
 ### Updating later
 
 ```bash
-cd ~/ztools && git pull && ./build.sh && install -m 755 dist/bedmethyl /data/zusers/$USER/bin/
+cd ~/ztools && git pull && ./build.sh && install -m 755 dist/bedmethyl /path/to/bin/
 ```
 
 ## How it works

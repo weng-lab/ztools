@@ -1,7 +1,7 @@
 # bamcov
 
 A one-pass replacement for the `get_coverage` rule of the WGBS Snakemake pipeline
-(`/data/zusers/phanh/mohd/pipelines/wgbs-smk/workflow/rules/mapping.smk`):
+(`/path/to/wgbs-smk/workflow/rules/mapping.smk`):
 
 | Before | After |
 |---|---|
@@ -62,7 +62,7 @@ of them run side by side, each reading the whole 61 GB BAM from CephFS, and each
 
 ## How to convert the pipeline
 
-Do these steps once, as yourself, on a login node (z010–z014) or any blade.
+Do these steps once, as yourself, on a login node or any blade.
 
 ### 1. Get the code and build it
 
@@ -73,7 +73,7 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
 source ~/.cargo/env
 ```
 
-Then clone (or update) and build. `ztools` is a private repo in the weng-lab org:
+Then clone (or update) and build. `ztools` is a public repo in the weng-lab org:
 
 ```bash
 cd ~
@@ -89,9 +89,9 @@ The binary is statically linked, so it runs on every blade (Ubuntu 24.04 or 26.0
 the rule's Apptainer container. `/data` is visible inside the container:
 
 ```bash
-mkdir -p /data/zusers/$USER/bin
-install -m 755 dist/bamcov dist/bwcmp /data/zusers/$USER/bin/
-/data/zusers/$USER/bin/bamcov --version
+mkdir -p /path/to/bin
+install -m 755 dist/bamcov dist/bwcmp /path/to/bin/
+/path/to/bin/bamcov --version
 ```
 
 ### 3. Point the pipeline at it
@@ -99,7 +99,7 @@ install -m 755 dist/bamcov dist/bwcmp /data/zusers/$USER/bin/
 In `config/config.yml`, next to the `bedmethyl` line if you have one:
 
 ```yaml
-bamcov: "/data/zusers/phanh/bin/bamcov"
+bamcov: "/path/to/bin/bamcov"
 ```
 
 ### 4. Change the rule (command only)
@@ -151,7 +151,7 @@ Replace only the `get_coverage` entry; the other rules stay as they are.
 - **8 GB:** the process peaks under 300 MB. The rest is room for the page cache while the files
   are written.
 - **`--tmp=60G`:** the outputs are built in the job's private `/tmp`, which is the blade's local
-  NVMe (`/tmpslurm`), about 50 GB per sample with the bedGraphs. This asks Slurm for a blade
+  NVMe, about 50 GB per sample with the bedGraphs. This asks Slurm for a blade
   with that much free local space. `/tmp` is emptied when the job ends; bamcov only moves
   finished files to `/data`.
 - **No `constraint: cascadelake`:** nothing here needs the newer CPUs, and the older (broadwell)
@@ -177,7 +177,7 @@ snakemake --profile profile/slurm --rerun-triggers mtime
 
 This matters more because **632 of the bigWigs under `results/get_coverage/` are symlinks** (made
 by root on 2026-08-18) to the published files in
-`/data/projects/mohd/data/Molecular/1_WGBS/MOHD_<sample>/…_GRCh38_v0.bigWig`. A rerun would
+`/path/to/published/<sample>/….bigWig`. A rerun would
 replace each link with a new file: the published copy stays as it is, but the pipeline's output
 would stop pointing at it.
 
@@ -187,19 +187,19 @@ Run one finished sample into a scratch directory and compare. Use shared storage
 output, not `/tmp`: each Slurm job's `/tmp` is private and gone when the job ends.
 
 ```bash
-cd /data/zusers/phanh/mohd/pipelines/wgbs-smk
+cd /path/to/wgbs-smk
 S=EB100997
-T=/zata/scratch/$USER/bamcov-test
+T=/path/to/scratch/bamcov-test
 mkdir -p $T
 srun -p 4hours -c 8 --mem 8G --tmp 60G -t 1:00:00 \
-  /data/zusers/$USER/bin/bamcov get-coverage --bam results/mapping/$S/$S.bam \
+  /path/to/bin/bamcov get-coverage --bam results/mapping/$S/$S.bam \
     --chromsizes results/indexes/chromsizes.tsv \
     --bedgraphs $T/${S}_coverage_neg.bg $T/${S}_coverage_pos.bg \
     --bigwigs $T/${S}_coverage_neg.bw $T/${S}_coverage_pos.bw --threads 8
 
 for s in neg pos; do
   cmp $T/${S}_coverage_$s.bg results/get_coverage/$S/${S}_coverage_$s.bg && echo "$s.bg identical"
-  /data/zusers/$USER/bin/bwcmp $T/${S}_coverage_$s.bw results/get_coverage/$S/${S}_coverage_$s.bw | tail -1
+  /path/to/bin/bwcmp $T/${S}_coverage_$s.bw results/get_coverage/$S/${S}_coverage_$s.bw | tail -1
 done
 #   neg.bg identical
 #   785433041 records compared, 0 differ
